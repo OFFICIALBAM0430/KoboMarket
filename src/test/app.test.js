@@ -1,7 +1,5 @@
 jest.mock('../queues/orderCompletion.queue', () => ({
-    orderCompletionQueue: {
-        add: jest.fn()
-    }
+    orderCompletionQueue: { add: jest.fn() }
 }));
 
 const request = require('supertest');
@@ -11,9 +9,39 @@ describe('KoboMarket API Tests', () => {
     describe('API Health', () => {
         it('should confirm that the API is running', async () => {
             const response = await request(app).get('/');
-
             expect(response.statusCode).toBe(200);
             expect(response.text).toBe('Kobomarket API is running');
+        });
+    });
+
+    describe('HTTP security controls', () => {
+        it('allows only configured browser origins when an allowlist is set', async () => {
+            const previous = process.env.CORS_ORIGINS;
+            process.env.CORS_ORIGINS = 'https://shop.example.com, https://admin.example.com';
+            try {
+                const allowed = await request(app).get('/').set('Origin', 'https://shop.example.com');
+                const blocked = await request(app).get('/').set('Origin', 'https://attacker.example');
+                expect(allowed.headers['access-control-allow-origin']).toBe('https://shop.example.com');
+                expect(blocked.headers['access-control-allow-origin']).toBeUndefined();
+            } finally {
+                if (previous === undefined) delete process.env.CORS_ORIGINS;
+                else process.env.CORS_ORIGINS = previous;
+            }
+        });
+
+        it('rejects request bodies larger than 256kb', async () => {
+            const response = await request(app)
+                .post('/api/v1/auth/login')
+                .set('Content-Type', 'application/json')
+                .send({ email: 'buyer@example.com', password: 'x'.repeat(270 * 1024) });
+            expect(response.statusCode).toBe(413);
+            expect(response.body.error.code).toBe('PAYLOAD_TOO_LARGE');
+        });
+
+        it('does not expose the Express fingerprint header', async () => {
+            const response = await request(app).get('/');
+            expect(response.headers['x-powered-by']).toBeUndefined();
+            expect(response.headers['x-content-type-options']).toBe('nosniff');
         });
     });
 
@@ -27,18 +55,12 @@ describe('KoboMarket API Tests', () => {
             { name: 'password reset', path: '/api/v1/auth/reset-password' }
         ];
 
-        it.each(validationTests)(
-            'should reject $name requests with missing fields',
-            async ({ path }) => {
-                const response = await request(app)
-                    .post(path)
-                    .send({});
-
-                expect(response.statusCode).toBe(400);
-                expect(response.body.success).toBe(false);
-                expect(response.body.error.code).toBe('VALIDATION_ERROR');
-            }
-        );
+        it.each(validationTests)('should reject $name requests with missing fields', async ({ path }) => {
+            const response = await request(app).post(path).send({});
+            expect(response.statusCode).toBe(400);
+            expect(response.body.success).toBe(false);
+            expect(response.body.error.code).toBe('VALIDATION_ERROR');
+        });
     });
 
     describe('Authorization Protection', () => {
@@ -50,14 +72,10 @@ describe('KoboMarket API Tests', () => {
             { name: 'vendor products', path: '/api/v1/products/mine' }
         ];
 
-        it.each(protectedEndpoints)(
-            'should reject unauthenticated access to $name',
-            async ({ path }) => {
-                const response = await request(app).get(path);
-
-                expect(response.statusCode).toBe(401);
-                expect(response.body.success).toBe(false);
-            }
-        );
+        it.each(protectedEndpoints)('should reject unauthenticated access to $name', async ({ path }) => {
+            const response = await request(app).get(path);
+            expect(response.statusCode).toBe(401);
+            expect(response.body.success).toBe(false);
+        });
     });
 });
