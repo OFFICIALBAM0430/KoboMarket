@@ -62,11 +62,43 @@ const checkout = async ({
     idempotencyKey = idempotencyKey.trim();
 
     const userId = String(buyerId);
+    const existingOrder = await db('orders')
+        .where({ idempotency_key: idempotencyKey })
+        .first();
+
+    if (existingOrder) {
+        let savedShippingAddress = existingOrder.shipping_address;
+        if (typeof savedShippingAddress === 'string') {
+            try {
+                savedShippingAddress = JSON.parse(savedShippingAddress);
+            } catch {
+                savedShippingAddress = null;
+            }
+        }
+
+        const sameBuyer = String(existingOrder.buyer_id) === userId;
+        const sameShipping = JSON.stringify(normalizeCheckoutValue(savedShippingAddress)) ===
+            JSON.stringify(normalizeCheckoutValue(shippingAddress));
+
+        if (!sameBuyer || !sameShipping) {
+            throw createError(
+                'Idempotency key has already been used with different checkout details',
+                409
+            );
+        }
+    }
 
     const cart = await Cart.findOne({ user: buyerId })
         .populate('items.product');
 
     if (!cart || !cart.items || cart.items.length === 0) {
+        if (existingOrder) {
+            return {
+                success: true,
+                message: 'Checkout already completed',
+                order: existingOrder
+            };
+        }
         throw createError('Your cart is empty');
     }
 
@@ -165,21 +197,14 @@ const checkout = async ({
         }))
         .digest('hex');
 
-    const existingOrder = await db('orders')
-        .where({ idempotency_key: idempotencyKey })
-        .first();
+    if (existingOrder && existingOrder.checkout_fingerprint !== checkoutFingerprint) {
+        throw createError(
+            'Idempotency key has already been used with different checkout details',
+            409
+        );
+    }
 
     if (existingOrder) {
-        if (
-            String(existingOrder.buyer_id) !== userId ||
-            existingOrder.checkout_fingerprint !== checkoutFingerprint
-        ) {
-            throw createError(
-                'Idempotency key has already been used with different checkout details',
-                409
-            );
-        }
-
         return {
             success: true,
             message: 'Checkout already completed',
