@@ -14,7 +14,7 @@ describe('order.service', () => {
     await expect(checkout({ idempotencyKey: 'key-123456789', shippingAddress: {} })).rejects.toMatchObject({ message: 'Buyer authentication is required', statusCode: 401 });
   });
   test('requires checkout details', async () => {
-    await expect(checkout({ buyerId: 'buyer-1' })).rejects.toThrow('Checkout details are required');
+    await expect(checkout({ buyerId: 'buyer-1' })).rejects.toThrow('Valid checkout details and idempotency key are required');
   });
   test('requires buyer authentication for cancellation', async () => {
     await expect(cancelSubOrder({ subOrderId: '1' })).rejects.toMatchObject({ message: 'Authentication required', statusCode: 401 });
