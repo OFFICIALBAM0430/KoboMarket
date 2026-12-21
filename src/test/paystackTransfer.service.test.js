@@ -2,21 +2,19 @@ jest.mock('axios', () => ({
     create: jest.fn()
 }));
 
+process.env.PAYSTACK_SECRET_KEY = 'test-paystack-secret';
 const axios = require('axios');
 const client = {
     get: jest.fn(),
     post: jest.fn()
 };
+axios.create.mockReturnValue(client);
+
+const { verifyTransfer } = require('../services/paystackTransfer.service');
 
 describe('Paystack transfer verification client', () => {
-    let verifyTransfer;
-
     beforeEach(() => {
         jest.clearAllMocks();
-        process.env.PAYSTACK_SECRET_KEY = 'test-paystack-secret';
-        axios.create.mockReturnValue(client);
-        jest.resetModules();
-        verifyTransfer = require('../services/paystackTransfer.service').verifyTransfer;
     });
 
     test('verifies a transfer using its encoded reference', async () => {
