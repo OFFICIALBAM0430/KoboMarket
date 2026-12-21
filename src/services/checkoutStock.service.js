@@ -3,7 +3,13 @@ const Product = require('../models/product.model');
 const CheckoutStockReservation = require('../models/checkoutStockReservation.model');
 
 const reserveCheckoutStock = async ({ checkoutKey, items }) => {
-    if (!checkoutKey || !Array.isArray(items) || items.length === 0) {
+    if (
+        typeof checkoutKey !== 'string' ||
+        checkoutKey.trim().length < 10 ||
+        checkoutKey.trim().length > 150 ||
+        !Array.isArray(items) ||
+        items.length === 0
+    ) {
         throw new Error('Checkout stock reservation details are required');
     }
 
@@ -15,7 +21,11 @@ const reserveCheckoutStock = async ({ checkoutKey, items }) => {
             !Number.isSafeInteger(quantity) || quantity <= 0) {
             throw new Error('Invalid checkout stock reservation item');
         }
-        quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+        const totalQuantity = (quantities.get(productId) || 0) + quantity;
+        if (!Number.isSafeInteger(totalQuantity)) {
+            throw new Error('Checkout stock quantity exceeds supported range');
+        }
+        quantities.set(productId, totalQuantity);
     }
 
     const session = await mongoose.startSession();
@@ -58,6 +68,9 @@ const reserveCheckoutStock = async ({ checkoutKey, items }) => {
 };
 
 const commitCheckoutStock = async ({ checkoutKey, orderReference }) => {
+    if (!checkoutKey || !orderReference) {
+        throw new Error('Checkout key and order reference are required');
+    }
     const result = await CheckoutStockReservation.updateMany(
         { checkoutKey, status: 'reserved' },
         { $set: { status: 'committed', orderReference } }
