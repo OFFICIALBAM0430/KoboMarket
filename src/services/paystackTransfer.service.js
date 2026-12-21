@@ -85,6 +85,24 @@ const createTransferRecipient = async ({
     }
 };
 
+const verifyTransfer = async (reference) => {
+    if (typeof reference !== 'string' || !reference.trim() || reference.length > 100) {
+        throw new Error('A valid transfer reference is required');
+    }
+
+    try {
+        const response = await paystackRequest.get(
+            `/transfer/verify/${encodeURIComponent(reference.trim())}`
+        );
+        if (!response.data.status || !response.data.data) {
+            throw new Error('Paystack transfer verification failed');
+        }
+        return response.data.data;
+    } catch (error) {
+        throw normalizePaystackError(error, 'Unable to verify Paystack transfer');
+    }
+};
+
 const initiateTransfer = async ({
     amountKobo,
     recipientCode,
@@ -120,5 +138,6 @@ const initiateTransfer = async ({
 module.exports = {
     resolveBankAccount,
     createTransferRecipient,
-    initiateTransfer
+    initiateTransfer,
+    verifyTransfer
 };
