@@ -61,9 +61,18 @@ const submitPayout = async (req, res) => {
         );
 
         if (existingPayout) {
+            let originalMetadata = existingPayout.transaction_metadata || {};
+            if (typeof originalMetadata === 'string') {
+                try { originalMetadata = JSON.parse(originalMetadata); } catch { originalMetadata = {}; }
+            }
+            const destinationMatches =
+                originalMetadata.bankCode === bankCode.trim() &&
+                originalMetadata.accountNumberLast4 === accountNumber.slice(-4);
+
             if (
-                existingPayout.user_id !== vendorId ||
-                String(existingPayout.amount_kobo) !== String(amountKobo)
+                String(existingPayout.user_id) !== vendorId ||
+                String(existingPayout.amount_kobo) !== String(amountKobo) ||
+                !destinationMatches
             ) {
                 return res.status(409).json({
                     success: false,
