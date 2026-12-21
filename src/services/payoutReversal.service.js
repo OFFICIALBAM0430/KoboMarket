@@ -3,6 +3,7 @@ const { getUserAccount } = require('./userAccount.service');
 const { getSystemAccount } = require('./systemAccount.service');
 const { postLedgerTransaction } = require('./ledger.service');
 const { getPayoutByReference } = require('./payoutRecord.service');
+const db = require('../config/postgres');
 
 const reverseFailedPayout = async ({
     vendorId,
@@ -11,7 +12,8 @@ const reverseFailedPayout = async ({
     reference,
     originalPayoutReference,
     reason = 'PAYOUT_FAILED',
-    metadata = {}
+    metadata = {},
+    trx: existingTrx = null
 }) => {
     if (!vendorId) {
         throw new Error('Vendor ID is required');
@@ -62,10 +64,9 @@ const reverseFailedPayout = async ({
         throw new Error('Invalid reversal metadata');
     }
 
-    // Verify that the original payout exists and belongs to this vendor.
-    const payout = await getPayoutByReference(
-        originalPayoutReference
-    );
+    const execute = async (trx) => {
+    // Lock the payout row so competing webhook/reversal requests serialize.
+    const payout = await getPayoutByReference(originalPayoutReference, trx, true);
 
     if (String(payout.user_id) !== normalizedVendorId) {
         throw new Error('Payout does not belong to this vendor');
@@ -119,6 +120,8 @@ const reverseFailedPayout = async ({
         message: 'Payout reversal recorded successfully',
         transaction
     };
+    };
+    return existingTrx ? execute(existingTrx) : db.transaction(execute);
 };
 
 module.exports = {
