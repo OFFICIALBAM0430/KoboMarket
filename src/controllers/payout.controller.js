@@ -190,8 +190,15 @@ const submitPayout = async (req, res) => {
         console.error('Payout request error:', error);
 
         
+        const providerRejectedRequest =
+            Boolean(error.response) &&
+            error.response.status >= 400 &&
+            error.response.status < 500;
+
+        // A timeout or 5xx after submission may still have created a transfer.
+        // Never return reserved funds until Paystack has definitively rejected it.
         const definiteFailure =
-            !transferRequestStarted || Boolean(error.response);
+            !transferRequestStarted || providerRejectedRequest;
 
         if (payoutRecord && definiteFailure) {
             try {
