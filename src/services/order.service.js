@@ -2,6 +2,11 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const StockAdjustment = require('../models/stockAdjustment.model');
+const {
+    reserveCheckoutStock,
+    commitCheckoutStock,
+    releaseCheckoutStock
+} = require('./checkoutStock.service');
 
 const db = require('../config/postgres');
 
@@ -57,7 +62,6 @@ const checkout = async ({
     }
 
     const groupedItems = new Map();
-    const stockChanges = [];
 
     let totalKobo = 0;
 
@@ -183,6 +187,13 @@ const checkout = async ({
 
     let order;
 
+    await reserveCheckoutStock({
+        checkoutKey: idempotencyKey,
+        items: [...groupedItems.values()].flatMap(items => items.map(item => ({
+            productId: item.product._id,
+            quantity: item.quantity
+        })))
+    });
 
     try {
         order = await db.transaction(async (trx) => {
@@ -260,33 +271,6 @@ const checkout = async ({
             }
 
             
-            for (const items of groupedItems.values()) {
-                for (const item of items) {
-                    const result = await Product.updateOne(
-                        {
-                            _id: item.product._id,
-                            status: 'active',
-                            stock: { $gte: item.quantity }
-                        },
-                        {
-                            $inc: { stock: -item.quantity }
-                        }
-                    );
-
-                    if (result.modifiedCount !== 1) {
-                        throw createError(
-                            `Stock changed for ${item.product.name}. Please try again.`,
-                            409
-                        );
-                    }
-
-                    stockChanges.push({
-                        productId: item.product._id,
-                        quantity: item.quantity
-                    });
-                }
-            }
-
             const [createdOrder] = await trx('orders')
                 .insert({
                     buyer_id: userId,
@@ -363,15 +347,29 @@ const checkout = async ({
             return createdOrder;
         });
     } catch (error) {
-        
-        for (const change of stockChanges.reverse()) {
-            await Product.updateOne(
-                { _id: change.productId },
-                { $inc: { stock: change.quantity } }
-            ).catch(() => {});
+        try {
+            await releaseCheckoutStock({ checkoutKey: idempotencyKey });
+        } catch (releaseError) {
+            console.error(
+                'Checkout stock release deferred to reconciliation worker:',
+                releaseError.message
+            );
         }
-
         throw error;
+    }
+
+    // If the process stops here, the reconciliation worker finds the committed
+    // PostgreSQL order and marks the MongoDB reservation as committed.
+    try {
+        await commitCheckoutStock({
+            checkoutKey: idempotencyKey,
+            orderReference: order.reference
+        });
+    } catch (commitError) {
+        console.error(
+            'Checkout stock commit deferred to reconciliation worker:',
+            commitError.message
+        );
     }
 
     let cartCleared = true;
