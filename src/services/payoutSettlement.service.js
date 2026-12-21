@@ -1,13 +1,13 @@
 const { getSystemAccount } = require('./systemAccount.service');
 const { postLedgerTransaction } = require('./ledger.service');
 
-const validate = (amountKobo, reference, idempotencyKey, amountMessage = 'Invalid payout settlement amount') => {
+const validate = (amountKobo, reference, idempotencyKey, amountMessage = 'Invalid payout settlement amount', referenceMessage = 'Settlement reference and idempotency key are required') => {
     if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
         throw new Error(amountMessage);
     }
     if (typeof reference !== 'string' || !reference.trim() ||
         typeof idempotencyKey !== 'string' || !idempotencyKey.trim()) {
-        throw new Error('Settlement reference and idempotency key are required');
+        throw new Error(referenceMessage);
     }
 };
 
@@ -29,7 +29,7 @@ const settleSuccessfulPayout = async ({ amountKobo, reference, idempotencyKey, t
 };
 
 const restoreReversedPayoutToClearing = async ({ amountKobo, reference, idempotencyKey, trx = null }) => {
-    validate(amountKobo, reference, idempotencyKey, 'Invalid reversed payout amount');
+    validate(amountKobo, reference, idempotencyKey, 'Invalid reversed payout amount', 'Reversal reference and idempotency key are required');
     const settledAccount = await getSystemAccount('PLATFORM_PAYOUT_SETTLED');
     const clearingAccount = await getSystemAccount('PLATFORM_PAYOUT_CLEARING');
     return postLedgerTransaction({
