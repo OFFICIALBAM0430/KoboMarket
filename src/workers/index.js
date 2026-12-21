@@ -43,7 +43,8 @@ const startWorkers = async () => {
         workers = [
             require('./email.worker'),
             require('./orderCompletion.worker'),
-            require('./checkoutStock.worker')
+            require('./checkoutStock.worker'),
+            require('./payoutReconciliation.worker')
         ];
         queues = workers.map(worker => worker.scheduleQueue).filter(Boolean);
 
