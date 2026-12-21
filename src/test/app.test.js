@@ -1,3 +1,8 @@
+jest.mock('../queues/orderCompletion.queue', () => ({
+    orderCompletionQueue: {
+        add: jest.fn()
+    }
+}));
 
 const request = require('supertest');
 const app = require('../app');
