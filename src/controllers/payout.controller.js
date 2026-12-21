@@ -232,7 +232,7 @@ const submitPayout = async (req, res) => {
             }
         }
 
-        if (payoutRecord && transferRequestStarted && !error.response) {
+        if (payoutRecord && transferRequestStarted && !definiteFailure) {
             return res.status(202).json({
                 success: true,
                 message: 'Transfer submission outcome is being reconciled. Check payout status before retrying.',
