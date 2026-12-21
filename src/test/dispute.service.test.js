@@ -1,4 +1,9 @@
-jest.mock('../config/postgres', () => ({ transaction: jest.fn(), fn: { now: jest.fn(() => 'now') } }));
+jest.mock('../config/postgres', () => {
+  const db = jest.fn();
+  db.transaction = jest.fn();
+  db.fn = { now: jest.fn(() => 'now') };
+  return db;
+});
 jest.mock('../services/userAccount.service', () => ({ getUserAccount: jest.fn() }));
 jest.mock('../services/systemAccount.service', () => ({ getSystemAccount: jest.fn() }));
 jest.mock('../services/ledger.service', () => ({ postLedgerTransaction: jest.fn() }));
