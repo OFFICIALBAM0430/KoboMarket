@@ -5,10 +5,13 @@ const db = knex({
 
     connection: {
         host: process.env.PGHOST,
-        port: Number(process.env.PGPORT),
+        port: Number(process.env.PGPORT || 5432),
         database: process.env.PGDATABASE,
         user: process.env.PGUSER,
         password: process.env.PGPASSWORD,
+        ...(process.env.PGSSL === 'true'
+            ? { ssl: { rejectUnauthorized: false } }
+            : {}),
     },
 
     pool: {
