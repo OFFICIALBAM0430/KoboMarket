@@ -1,4 +1,3 @@
-
 services:
   app:
     build: .
@@ -24,7 +23,14 @@ services:
       - -c
       - ./node_modules/.bin/knex migrate:latest --knexfile knexfile.js --env development && npm start
     depends_on:
-      worker:
+      mongodb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
     build: .
     container_name: kobomarket-workers
     restart: unless-stopped
@@ -32,6 +38,7 @@ services:
       - .env
     environment:
       NODE_ENV: production
+      MONGODB_URL: mongodb://mongodb:27017/kobomarket?replicaSet=rs0
       PGHOST: postgres
       PGPORT: 5432
       PGDATABASE: kobomarket
@@ -41,12 +48,7 @@ services:
       REDIS_PORT: 6379
     command: ["node", "src/workers/index.js"]
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  mongodb:
+      mongodb:
         condition: service_healthy
       postgres:
         condition: service_healthy
