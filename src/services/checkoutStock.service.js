@@ -28,10 +28,10 @@ const reserveCheckoutStock = async ({ checkoutKey, items }) => {
                 }).session(session);
 
                 if (existing) {
-                    if (existing.quantity !== quantity || existing.status === 'released') {
-                        throw new Error('Checkout stock reservation conflicts with an earlier attempt');
-                    }
-                    continue;
+                    throw Object.assign(
+                        new Error('A checkout using this idempotency key is already in progress or has been reserved'),
+                        { statusCode: 409 }
+                    );
                 }
 
                 const result = await Product.updateOne(
@@ -100,7 +100,7 @@ const releaseCheckoutStock = async ({ checkoutKey }) => {
     return releasedCount;
 };
 
-const reconcileStaleCheckoutStock = async ({ db, olderThanMinutes = 10 } = {}) => {
+const reconcileStaleCheckoutStock = async ({ db, olderThanMinutes = 30 } = {}) => {
     if (!db) throw new Error('PostgreSQL database connection is required');
     const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
     const keys = await CheckoutStockReservation.distinct('checkoutKey', {
