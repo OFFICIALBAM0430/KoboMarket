@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: backend-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -62,3 +66,5 @@ jobs:
             console.log('Dependency audit details unavailable:', error.message);
           }
           NODE
+      - name: Enforce dependency security audit
+        run: npm audit --audit-level=moderate
