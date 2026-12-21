@@ -761,6 +761,8 @@ return {
     order: cancelledOrder.subOrder
 };
                 
+};
+
 module.exports = {
     checkout,
     getBuyerOrders,
