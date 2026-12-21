@@ -1,4 +1,5 @@
 
+const crypto = require('crypto');
 const db = require('../config/postgres');
 const User = require('../models/user.model');
 const VendorStore = require('../models/vendorStore.model');
@@ -55,6 +56,10 @@ const submitPayout = async (req, res) => {
 
         
         const normalizedIdempotencyKey = idempotencyKey.trim();
+        const destinationFingerprint = crypto
+            .createHash('sha256')
+            .update(`${bankCode.trim()}:${accountNumber}`)
+            .digest('hex');
 
         const existingPayout = await getPayoutByIdempotencyKey(
             normalizedIdempotencyKey
@@ -66,8 +71,7 @@ const submitPayout = async (req, res) => {
                 try { originalMetadata = JSON.parse(originalMetadata); } catch { originalMetadata = {}; }
             }
             const destinationMatches =
-                originalMetadata.bankCode === bankCode.trim() &&
-                originalMetadata.accountNumberLast4 === accountNumber.slice(-4);
+                originalMetadata.destinationFingerprint === destinationFingerprint;
 
             if (
                 String(existingPayout.user_id) !== vendorId ||
@@ -134,7 +138,8 @@ const submitPayout = async (req, res) => {
             idempotencyKey: idempotencyKey.trim(),
             metadata: {
                 bankCode: bankCode.trim(),
-                accountNumberLast4: accountNumber.slice(-4)
+                accountNumberLast4: accountNumber.slice(-4),
+                destinationFingerprint
             }
         });
 
