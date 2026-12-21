@@ -27,7 +27,11 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Apply non-breaking security fixes
-        run: npm audit fix
+        run: |
+          npm audit fix || audit_status=$?
+          if [ "${audit_status:-0}" -ne 0 ]; then
+            echo "npm audit fix reported remaining advisories; continuing to test the compatible updates it applied."
+          fi
       - name: Validate Docker Compose and worker entrypoint
         run: |
           cp .env.example .env
@@ -37,7 +41,7 @@ jobs:
           node --check src/workers/orderCompletion.worker.js
       - name: Run automated tests
         run: npm test
-      - name: Check remaining vulnerabilities
+      - name: Check remaining critical vulnerabilities
         run: npm audit --audit-level=critical
       - name: Commit verified dependency updates
         run: |
