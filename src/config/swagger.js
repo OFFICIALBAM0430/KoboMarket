@@ -13,8 +13,12 @@ const options = {
         },
         servers: [
             {
-                url: 'http://localhost:5000/api/v1',
-                description: 'Development server'
+                url: process.env.RENDER_EXTERNAL_URL
+                    ? `${process.env.RENDER_EXTERNAL_URL.replace(/\\/$/, '')}/api/v1`
+                    : process.env.API_BASE_URL || 'http://localhost:5000/api/v1',
+                description: process.env.NODE_ENV === 'production'
+                    ? 'Production API'
+                    : 'Development server'
             }
         ],
         components: {
