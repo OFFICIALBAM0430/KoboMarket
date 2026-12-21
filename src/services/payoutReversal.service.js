@@ -91,6 +91,7 @@ const reverseFailedPayout = async ({
     );
 
     const transaction = await postLedgerTransaction({
+        trx,
         idempotencyKey: idempotencyKey.trim(),
         reference: reference.trim(),
         type: 'PAYOUT_REVERSAL',
