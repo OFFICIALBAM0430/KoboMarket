@@ -25,6 +25,7 @@ const transferToEscrow = async ({ userId, amountKobo, idempotencyKey, reference,
         throw new Error('Escrow metadata must be an object');
     }
 
+    const ledgerAmount = typeof amountKobo === 'number' ? amountKobo : amount.toString();
     const buyerAccount = await getUserAccount(userId);
     const escrowAccount = await getSystemAccount('PLATFORM_ESCROW');
     const transaction = await postLedgerTransaction({
@@ -34,7 +35,7 @@ const transferToEscrow = async ({ userId, amountKobo, idempotencyKey, reference,
         type: 'ESCROW_FUNDING',
         metadata: { ...metadata, userId: String(userId), escrowAccount: 'PLATFORM_ESCROW' },
         entries: [
-            { accountId: buyerAccount.id, direction: 'debit', amountKobo: Number(amount) },
+            { accountId: buyerAccount.id, direction: 'debit', amountKobo: ledgerAmount },
             { accountId: escrowAccount.id, direction: 'credit', amountKobo: Number(amount) }
         ]
     });
