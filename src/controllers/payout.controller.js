@@ -44,9 +44,10 @@ const submitPayout = async (req, res) => {
             typeof accountNumber !== 'string' ||
             !/^\d{10}$/.test(accountNumber) ||
             typeof bankCode !== 'string' ||
-            !bankCode.trim() ||
+            !/^\d{2,10}$/.test(bankCode.trim()) ||
             typeof idempotencyKey !== 'string' ||
-            idempotencyKey.trim().length < 10
+            idempotencyKey.trim().length < 10 ||
+            idempotencyKey.trim().length > 150
         ) {
             return res.status(400).json({
                 success: false,
