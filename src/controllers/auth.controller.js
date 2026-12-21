@@ -447,7 +447,8 @@ const logoutUser = async (req, res) => {
 
         const decoded = jwt.verify(
             refreshToken,
-            process.env.JWT_REFRESH_SECRET
+            process.env.JWT_REFRESH_SECRET,
+            { algorithms: ['HS256'] }
         );
         if (decoded.tokenType !== 'refresh') {
             return res.status(401).json({
