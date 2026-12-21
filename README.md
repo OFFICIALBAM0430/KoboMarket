@@ -57,7 +57,9 @@ Orders and Checkout
 - Inventory decrement during checkout.
 - PostgreSQL transaction handling and account locking.
 - Wallet debit and escrow credit.
-- Stock compensation when checkout fails.
+- Durable MongoDB stock reservations tied to checkout idempotency keys.
+- Automated stock reconciliation after crashes between MongoDB and PostgreSQL commits.
+- Transactional stock restoration when checkout fails.
 - Order status tracking.
 - Buyer order history and vendor order management.
 - Order cancellation with refund and stock restoration.
@@ -204,11 +206,12 @@ Checkout Flow
 3. Products are grouped according to their respective vendors.
 4. PostgreSQL locks the relevant financial accounts.
 5. The buyer's available wallet balance is checked.
-6. Product stock is decremented.
+6. Product stock is reserved with a durable MongoDB reservation record.
 7. The buyer wallet is debited.
 8. Platform escrow is credited.
 9. The parent order and vendor suborders are created.
-10. The cart is cleared after successful checkout processing.
+10. MongoDB stock reservations are marked committed after the PostgreSQL transaction succeeds.
+11. The cart is cleared after successful checkout processing.
 
 Escrow Release Flow
 
@@ -448,7 +451,7 @@ docker compose ps
 docker compose logs -f worker
 ```
 
-The worker entry point is `src/workers/index.js`. It starts both the email worker and the order-completion worker. For a non-Docker deployment, run the API with `npm start` and run the worker process separately with:
+The worker entry point is `src/workers/index.js`. It connects to MongoDB, PostgreSQL and Redis before starting the email, order-completion and checkout-stock reconciliation workers. The checkout-stock worker checks stale reservations every minute: it commits reservations when the matching PostgreSQL order exists and restores stock when no order was committed. For a non-Docker deployment, run the API with `npm start` and run the worker process separately with:
 
 ```bash
 node src/workers/index.js
