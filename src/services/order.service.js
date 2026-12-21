@@ -13,6 +13,21 @@ const { getUserAccount } = require('./userAccount.service');
 const { getSystemAccount } = require('./systemAccount.service');
 const { postLedgerTransaction } = require('./ledger.service');
 
+const normalizeCheckoutValue = (value) => {
+    if (Array.isArray(value)) {
+        return value.map(normalizeCheckoutValue);
+    }
+
+    if (value && typeof value === 'object') {
+        return Object.keys(value).sort().reduce((result, key) => {
+            result[key] = normalizeCheckoutValue(value[key]);
+            return result;
+        }, {});
+    }
+
+    return value;
+};
+
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
     error.statusCode = statusCode;
@@ -33,25 +48,6 @@ const checkout = async ({
     }
 
     const userId = String(buyerId);
-
-    const existingOrder = await db('orders')
-        .where({ idempotency_key: idempotencyKey })
-        .first();
-
-    if (existingOrder) {
-        if (String(existingOrder.buyer_id) !== userId) {
-            throw createError(
-                'Idempotency key belongs to another buyer',
-                409
-            );
-        }
-
-        return {
-            success: true,
-            message: 'Checkout already completed',
-            order: existingOrder
-        };
-    }
 
     const cart = await Cart.findOne({ user: buyerId })
         .populate('items.product');
@@ -137,6 +133,47 @@ const checkout = async ({
         );
     }
 
+    const checkoutFingerprint = crypto
+        .createHash('sha256')
+        .update(JSON.stringify({
+            buyerId: userId,
+            shippingAddress: normalizeCheckoutValue(shippingAddress),
+            items: [...groupedItems.entries()]
+                .flatMap(([storeId, items]) => items.map(item => ({
+                    storeId,
+                    productId: String(item.product._id),
+                    quantity: item.quantity,
+                    unitPriceKobo: item.product.priceKobo
+                })))
+                .sort((a, b) =>
+                    a.storeId.localeCompare(b.storeId) ||
+                    a.productId.localeCompare(b.productId)
+                )
+        }))
+        .digest('hex');
+
+    const existingOrder = await db('orders')
+        .where({ idempotency_key: idempotencyKey })
+        .first();
+
+    if (existingOrder) {
+        if (
+            String(existingOrder.buyer_id) !== userId ||
+            existingOrder.checkout_fingerprint !== checkoutFingerprint
+        ) {
+            throw createError(
+                'Idempotency key has already been used with different checkout details',
+                409
+            );
+        }
+
+        return {
+            success: true,
+            message: 'Checkout already completed',
+            order: existingOrder
+        };
+    }
+
     const reference = `ORD-${crypto.randomUUID()}`;
 
     const ledgerIdempotencyKey = `checkout:${crypto
@@ -199,9 +236,12 @@ const checkout = async ({
                 .first();
 
             if (duplicate) {
-                if (String(duplicate.buyer_id) !== userId) {
+                if (
+                    String(duplicate.buyer_id) !== userId ||
+                    duplicate.checkout_fingerprint !== checkoutFingerprint
+                ) {
                     throw createError(
-                        'Idempotency key belongs to another buyer',
+                        'Idempotency key has already been used with different checkout details',
                         409
                     );
                 }
@@ -252,6 +292,7 @@ const checkout = async ({
                     buyer_id: userId,
                     reference,
                     idempotency_key: idempotencyKey,
+                    checkout_fingerprint: checkoutFingerprint,
                     total_kobo: String(totalKobo),
                     currency: 'NGN',
                     status: 'paid',
