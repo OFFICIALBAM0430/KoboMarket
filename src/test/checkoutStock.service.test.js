@@ -38,6 +38,7 @@ describe('checkoutStock.service', () => {
         });
         Product.updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
         Reservation.create.mockResolvedValue([]);
+        Reservation.updateOne.mockResolvedValue({ modifiedCount: 1 });
         Reservation.updateMany.mockResolvedValue({ modifiedCount: 1 });
     });
 
