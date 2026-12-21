@@ -401,7 +401,7 @@ KoboMarket incorporates the following safeguards:
 - Request validation using Joi.
 - Secure HTTP headers through Helmet.
 - CORS origin allowlisting through `CORS_ORIGINS` (comma-separated browser origins).
-- Trusted reverse-proxy configuration through `TRUST_PROXY` (Render defaults to one trusted proxy in production).
+- Trusted reverse-proxy configuration through `TRUST_PROXY` (set `1` when deployed behind Render's proxy; set `false` when no proxy is used).
 - Bounded JSON, URL-encoded and webhook request payload sizes.
 - Rate limiting for login and sensitive account-security actions.
 - Explicit HS256-only JWT signing and verification.
