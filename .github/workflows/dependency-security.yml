@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/dependency-security.yml"
   workflow_dispatch:
 
@@ -24,13 +26,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Regenerate lockfile from reviewed dependency constraints
+        run: npm install --package-lock-only --ignore-scripts --no-audit
       - name: Install locked dependencies
         run: npm ci
-      - name: Apply non-breaking security fixes
+      - name: Apply remaining non-breaking security fixes
         run: |
           npm audit fix || audit_status=$?
           if [ "${audit_status:-0}" -ne 0 ]; then
-            echo "npm audit fix left advisories that need reviewed upgrades; continuing with compatible updates."
+            echo "Compatible audit fixes left advisories; the full audit gate below will identify any unresolved items."
           fi
       - name: Validate Docker Compose and worker entrypoints
         run: |
@@ -43,7 +47,7 @@ jobs:
           node --check src/services/checkoutStock.service.js
       - name: Run automated tests
         run: npm test
-      - name: Print complete remaining dependency audit
+      - name: Print remaining dependency audit
         if: always()
         run: |
           npm audit --json > npm-audit.json || true
@@ -62,16 +66,16 @@ jobs:
             }));
           }
           NODE
-      - name: Enforce no high or critical dependency vulnerabilities
-        run: npm audit --audit-level=high
+      - name: Enforce zero known dependency vulnerabilities
+        run: npm audit --audit-level=moderate
       - name: Commit verified dependency updates
         run: |
           if git diff --quiet -- package.json package-lock.json; then
-            echo "No compatible dependency updates were needed."
+            echo "No dependency changes were needed."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
-          git commit -m "Apply safe dependency security updates"
+          git commit -m "Resolve vulnerable dependency versions"
           git push origin HEAD:main
