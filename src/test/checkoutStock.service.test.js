@@ -86,6 +86,19 @@ describe('checkoutStock.service', () => {
         );
     });
 
+    test('refuses to release stock when the checkout key is missing', async () => {
+        await expect(releaseCheckoutStock({})).rejects.toThrow('A valid checkout key is required');
+        expect(mongoose.startSession).not.toHaveBeenCalled();
+    });
+
+    test('rejects unsafe stale reservation thresholds', async () => {
+        await expect(reconcileStaleCheckoutStock({
+            db: jest.fn(),
+            olderThanMinutes: 0
+        })).rejects.toThrow('between 1 and 1440 minutes');
+        expect(Reservation.distinct).not.toHaveBeenCalled();
+    });
+
     test('restores stock and marks reservation released atomically', async () => {
         const reservation = {
             _id: 'reservation-1',
