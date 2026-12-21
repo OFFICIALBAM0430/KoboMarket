@@ -55,6 +55,14 @@ describe('KoboMarket API Tests', () => {
             { name: 'password reset', path: '/api/v1/auth/reset-password' }
         ];
 
+        it('rejects login passwords that exceed the supported length', async () => {
+            const response = await request(app)
+                .post('/api/v1/auth/login')
+                .send({ email: 'buyer@example.com', password: 'x'.repeat(129) });
+            expect(response.statusCode).toBe(400);
+            expect(response.body.error.details.some(item => item.field === 'password')).toBe(true);
+        });
+
         it.each(validationTests)('should reject $name requests with missing fields', async ({ path }) => {
             const response = await request(app).post(path).send({});
             expect(response.statusCode).toBe(400);
