@@ -1,4 +1,3 @@
-
 const db = require('../config/postgres');
 
 const ALLOWED_TRANSITIONS = {
@@ -15,8 +14,8 @@ const createError = (message, statusCode = 400) => {
     return error;
 };
 
-const findExistingPayout = async (idempotencyKey) => {
-    return db('payout_requests')
+const findExistingPayout = async (idempotencyKey, query = db) => {
+    return query('payout_requests')
         .where({ idempotency_key: idempotencyKey })
         .first();
 };
@@ -26,7 +25,8 @@ const createPayoutRecord = async ({
     transactionId,
     amountKobo,
     reference,
-    idempotencyKey
+    idempotencyKey,
+    trx = null
 }) => {
     if (!userId || !transactionId || !reference || !idempotencyKey) {
         throw createError('All payout details are required');
@@ -36,59 +36,45 @@ const createPayoutRecord = async ({
         throw createError('Invalid payout amount');
     }
 
-    const existing = await findExistingPayout(idempotencyKey);
+    const query = trx || db;
+    const [payout] = await query('payout_requests')
+        .insert({
+            user_id: String(userId),
+            transaction_id: String(transactionId),
+            amount_kobo: String(amountKobo),
+            reference,
+            idempotency_key: idempotencyKey
+        })
+        .onConflict('idempotency_key')
+        .ignore()
+        .returning('*');
 
-    if (existing) {
-        if (
-            existing.user_id !== String(userId) ||
-            String(existing.transaction_id) !== String(transactionId) ||
-            String(existing.amount_kobo) !== String(amountKobo)
-        ) {
-            throw createError(
-                'Idempotency key was reused with different payout details',
-                409
-            );
-        }
-
-        return existing;
-    }
-
-    try {
-        const [payout] = await db('payout_requests')
-            .insert({
-                user_id: String(userId),
-                transaction_id: String(transactionId),
-                amount_kobo: String(amountKobo),
-                reference,
-                idempotency_key: idempotencyKey
-            })
-            .returning('*');
-
+    if (payout) {
         return payout;
-    } catch (error) {
-        if (error.code !== '23505') {
-            throw error;
-        }
-
-        const duplicate = await findExistingPayout(idempotencyKey);
-
-        if (!duplicate) {
-            throw error;
-        }
-
-        if (
-            duplicate.user_id !== String(userId) ||
-            String(duplicate.transaction_id) !== String(transactionId) ||
-            String(duplicate.amount_kobo) !== String(amountKobo)
-        ) {
-            throw createError(
-                'Idempotency key was reused with different payout details',
-                409
-            );
-        }
-
-        return duplicate;
     }
+
+    const existing = await findExistingPayout(idempotencyKey, query);
+
+    if (!existing) {
+        throw createError(
+            'Payout record could not be created or retrieved',
+            500
+        );
+    }
+
+    if (
+        existing.user_id !== String(userId) ||
+        String(existing.transaction_id) !== String(transactionId) ||
+        String(existing.amount_kobo) !== String(amountKobo) ||
+        existing.reference !== reference
+    ) {
+        throw createError(
+            'Idempotency key was reused with different payout details',
+            409
+        );
+    }
+
+    return existing;
 };
 
 const getPayoutByReference = async (reference) => {
@@ -102,7 +88,6 @@ const getPayoutByReference = async (reference) => {
 
     return payout;
 };
-
 
 const saveRecipientCode = async (payoutId, recipientCode) => {
     if (!payoutId || !recipientCode) {
@@ -183,7 +168,6 @@ const updatePayoutStatus = async ({
     });
 };
 
-
 const claimPayoutForProcessing = async (payoutId) => {
     const [claimed] = await db('payout_requests')
         .where({
@@ -199,7 +183,6 @@ const claimPayoutForProcessing = async (payoutId) => {
     return claimed || null;
 };
 
-
 module.exports = {
     createPayoutRecord,
     getPayoutByReference,
@@ -208,4 +191,3 @@ module.exports = {
     getPayoutByIdempotencyKey: findExistingPayout,
     claimPayoutForProcessing
 };
-
