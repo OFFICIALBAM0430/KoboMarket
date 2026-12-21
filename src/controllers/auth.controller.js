@@ -251,6 +251,7 @@ const loginUser = async (req, res) => {
             },
             process.env.JWT_ACCESS_SECRET,
             {
+                algorithm: 'HS256',
                 expiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m'
             }
         );
@@ -263,6 +264,7 @@ const loginUser = async (req, res) => {
             },
             process.env.JWT_REFRESH_SECRET,
             {
+                algorithm: 'HS256',
                 expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d'
             }
         );
@@ -314,7 +316,7 @@ const refreshAccessToken = async (req, res) => {
             });
         }
 
-        const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET);
+        const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
 
         if (decoded.tokenType !== 'refresh' || !decoded.userId || !decoded.familyId) {
             return res.status(401).json({ success: false, message: 'Invalid refresh token' });
@@ -366,6 +368,7 @@ const refreshAccessToken = async (req, res) => {
         },
             process.env.JWT_ACCESS_SECRET,
             {
+                algorithm: 'HS256',
                 expiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m'
             }
         );
@@ -377,6 +380,7 @@ const refreshAccessToken = async (req, res) => {
         },
             process.env.JWT_REFRESH_SECRET,
             {
+                algorithm: 'HS256',
                 expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d'
             }
         );
