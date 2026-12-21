@@ -145,7 +145,7 @@ describe('KoboMarket Financial Ledger Tests', () => {
                     }
                 ]
             })
-        ).rejects.toThrow('Amount must be a positive integer in kobo');
+        ).rejects.toThrow('Amount must be a safe integer in kobo');
     });
 
     it('should reject an invalid account ID', async () => {
