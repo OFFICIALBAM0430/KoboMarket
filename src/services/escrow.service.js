@@ -6,6 +6,7 @@ const MAX_BIGINT = 9223372036854775807n;
 
 const transferToEscrow = async ({ userId, amountKobo, idempotencyKey, reference, metadata = {}, trx = null }) => {
     if (!userId) throw new Error('User ID is required');
+    if (amountKobo === null || amountKobo === undefined || amountKobo === '') throw new Error('Transfer amount is required');
     if (
         (typeof amountKobo !== 'number' && typeof amountKobo !== 'string') ||
         (typeof amountKobo === 'number' && !Number.isSafeInteger(amountKobo)) ||
@@ -31,9 +32,9 @@ const transferToEscrow = async ({ userId, amountKobo, idempotencyKey, reference,
         idempotencyKey: idempotencyKey.trim(),
         reference: reference.trim(),
         type: 'ESCROW_FUNDING',
-        metadata: { ...metadata, userId: String(userId), escrowAccount: 'PLATFORM_ESCROW', amountKobo: amount.toString() },
+        metadata: { ...metadata, userId: String(userId), escrowAccount: 'PLATFORM_ESCROW' },
         entries: [
-            { accountId: buyerAccount.id, direction: 'debit', amountKobo: amount.toString() },
+            { accountId: buyerAccount.id, direction: 'debit', amountKobo: Number(amount) },
             { accountId: escrowAccount.id, direction: 'credit', amountKobo: amount.toString() }
         ]
     });
