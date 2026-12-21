@@ -77,10 +77,11 @@ const createPayoutRecord = async ({
     return existing;
 };
 
-const getPayoutByReference = async (reference) => {
-    const payout = await db('payout_requests')
-        .where({ reference })
-        .first();
+const getPayoutByReference = async (reference, query = db, lock = false) => {
+    let builder = query('payout_requests')
+        .where({ reference });
+    if (lock && typeof builder.forUpdate === 'function') builder = builder.forUpdate();
+    const payout = await builder.first();
 
     if (!payout) {
         throw createError('Payout request not found', 404);
@@ -114,9 +115,10 @@ const updatePayoutStatus = async ({
     status,
     failureReason = null,
     providerReference = null,
-    reversalTransactionId = null
+    reversalTransactionId = null,
+    trx: existingTrx = null
 }) => {
-    return db.transaction(async (trx) => {
+    const execute = async (trx) => {
         const payout = await trx('payout_requests')
             .where({ id: payoutId })
             .forUpdate()
@@ -165,7 +167,8 @@ const updatePayoutStatus = async ({
             .returning('*');
 
         return updated;
-    });
+    };
+    return existingTrx ? execute(existingTrx) : db.transaction(execute);
 };
 
 const claimPayoutForProcessing = async (payoutId) => {
