@@ -18,6 +18,9 @@ const { swaggerUi, swaggerSpec } = require('./config/swagger');
 
 const app = express();
 
+// Trust only the immediate reverse proxy by default (Render); never trust arbitrary forwarded hops.
+app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : Number(process.env.TRUST_PROXY || 1));
+
 app.disable('x-powered-by');
 app.use(helmet());
 app.use(cors({
