@@ -9,6 +9,7 @@ jest.mock('../models/checkoutStockReservation.model', () => ({
     findOne: jest.fn(),
     create: jest.fn(),
     updateMany: jest.fn(),
+    updateOne: jest.fn(),
     distinct: jest.fn(),
     find: jest.fn()
 }));
