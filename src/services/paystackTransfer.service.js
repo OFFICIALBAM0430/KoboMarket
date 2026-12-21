@@ -95,7 +95,7 @@ const verifyTransfer = async (reference) => {
             `/transfer/verify/${encodeURIComponent(reference.trim())}`
         );
         if (!response.data.status || !response.data.data) {
-            throw new Error('Paystack transfer verification failed');
+            throw new Error(response.data.message || 'Paystack transfer verification failed');
         }
         return response.data.data;
     } catch (error) {
