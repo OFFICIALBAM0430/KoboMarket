@@ -46,6 +46,10 @@ jobs:
           node --check src/workers/payoutReconciliation.worker.js
           node --check src/services/checkoutStock.service.js
           node --check src/services/payoutReconciliation.service.js
+          node --check src/controllers/auth.controller.js
+          node --check src/controllers/payout.controller.js
+          node --check src/middleware/auth.middleware.js
+          node --check src/middleware/authActionLimiter.middleware.js
       - name: Run automated tests
         timeout-minutes: 8
         run: npm test
