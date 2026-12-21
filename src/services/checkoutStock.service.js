@@ -2,27 +2,29 @@ const mongoose = require('mongoose');
 const Product = require('../models/product.model');
 const CheckoutStockReservation = require('../models/checkoutStockReservation.model');
 
+const validateCheckoutKey = (checkoutKey) =>
+    typeof checkoutKey === 'string' &&
+    checkoutKey.trim().length >= 10 &&
+    checkoutKey.trim().length <= 150;
+
 const reserveCheckoutStock = async ({ checkoutKey, items }) => {
-    if (
-        typeof checkoutKey !== 'string' ||
-        checkoutKey.trim().length < 10 ||
-        checkoutKey.trim().length > 150 ||
-        !Array.isArray(items) ||
-        items.length === 0
-    ) {
+    if (!validateCheckoutKey(checkoutKey) || !Array.isArray(items) || items.length === 0 || items.length > 100) {
         throw new Error('Checkout stock reservation details are required');
     }
 
     const quantities = new Map();
     for (const item of items) {
-        const productId = String(item.productId);
+        if (!item || typeof item !== 'object') {
+            throw new Error('Invalid checkout stock reservation item');
+        }
+        const productId = String(item.productId || '');
         const quantity = Number(item.quantity);
         if (!mongoose.isValidObjectId(productId) ||
-            !Number.isSafeInteger(quantity) || quantity <= 0) {
+            !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 10000) {
             throw new Error('Invalid checkout stock reservation item');
         }
         const totalQuantity = (quantities.get(productId) || 0) + quantity;
-        if (!Number.isSafeInteger(totalQuantity)) {
+        if (!Number.isSafeInteger(totalQuantity) || totalQuantity > 10000) {
             throw new Error('Checkout stock quantity exceeds supported range');
         }
         quantities.set(productId, totalQuantity);
@@ -68,8 +70,13 @@ const reserveCheckoutStock = async ({ checkoutKey, items }) => {
 };
 
 const commitCheckoutStock = async ({ checkoutKey, orderReference }) => {
-    if (!checkoutKey || !orderReference) {
-        throw new Error('Checkout key and order reference are required');
+    if (
+        !validateCheckoutKey(checkoutKey) ||
+        typeof orderReference !== 'string' ||
+        !orderReference.trim() ||
+        orderReference.length > 150
+    ) {
+        throw new Error('Valid checkout key and order reference are required');
     }
     const result = await CheckoutStockReservation.updateMany(
         { checkoutKey, status: 'reserved' },
@@ -79,6 +86,10 @@ const commitCheckoutStock = async ({ checkoutKey, orderReference }) => {
 };
 
 const releaseCheckoutStock = async ({ checkoutKey }) => {
+    if (!validateCheckoutKey(checkoutKey)) {
+        throw new Error('A valid checkout key is required to release stock');
+    }
+
     const session = await mongoose.startSession();
     let releasedCount = 0;
     try {
@@ -115,6 +126,10 @@ const releaseCheckoutStock = async ({ checkoutKey }) => {
 
 const reconcileStaleCheckoutStock = async ({ db, olderThanMinutes = 30 } = {}) => {
     if (!db) throw new Error('PostgreSQL database connection is required');
+    if (!Number.isSafeInteger(olderThanMinutes) || olderThanMinutes < 1 || olderThanMinutes > 1440) {
+        throw new Error('Stale checkout threshold must be between 1 and 1440 minutes');
+    }
+
     const cutoff = new Date(Date.now() - olderThanMinutes * 60 * 1000);
     const keys = await CheckoutStockReservation.distinct('checkoutKey', {
         status: 'reserved',
