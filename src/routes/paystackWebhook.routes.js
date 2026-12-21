@@ -82,7 +82,7 @@ const {
  */
 router.post(
     '/transfers',
-    express.raw({ type: 'application/json' }),
+    express.raw({ type: 'application/json', limit: '256kb' }),
     verifyPaystackWebhook,
     async (req, res) => {
         try {
