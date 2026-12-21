@@ -1,4 +1,9 @@
-jest.mock('../config/postgres', () => ({ transaction: jest.fn(), fn: { now: jest.fn(() => 'now') } }));
+jest.mock('../config/postgres', () => {
+  const db = jest.fn();
+  db.transaction = jest.fn();
+  db.fn = { now: jest.fn(() => 'now') };
+  return db;
+});
 const db = require('../config/postgres');
 const { registerWebhookEvent, markWebhookProcessed, markWebhookFailed } = require('../services/payoutWebhookEvent.service');
 
