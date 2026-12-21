@@ -13,7 +13,8 @@ const protect = async (req, res, next) => {
         const token = authHeader.split(' ')[1];
         const decoded = jwt.verify(
             token,
-            process.env.JWT_ACCESS_SECRET
+            process.env.JWT_ACCESS_SECRET,
+            { algorithms: ['HS256'] }
         );
         if (decoded.tokenType !== 'access') {
             return res.status(401).json({
@@ -31,7 +32,7 @@ const protect = async (req, res, next) => {
         }
 
         if (decoded.tokenVersion !== user.tokenVersion) {
-            return res.status(401).json({success: false, message: 'Session expired. Pleae log in again.'});
+            return res.status(401).json({success: false, message: 'Session expired. Please log in again.'});
         }
         if (user.accountStatus !== 'active') {
             return res.status(403).json({
