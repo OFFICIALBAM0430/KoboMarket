@@ -10,7 +10,7 @@ const queue = new Queue(QUEUE_NAME, { connection: redis });
 
 const worker = new Worker(
     QUEUE_NAME,
-    async () => reconcileStaleCheckoutStock({ db, olderThanMinutes: 10 }),
+    async () => reconcileStaleCheckoutStock({ db, olderThanMinutes: 30 }),
     { connection: redis }
 );
 
