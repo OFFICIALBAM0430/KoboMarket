@@ -13,7 +13,7 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out main
         uses: actions/checkout@v6
@@ -30,19 +30,40 @@ jobs:
         run: |
           npm audit fix || audit_status=$?
           if [ "${audit_status:-0}" -ne 0 ]; then
-            echo "npm audit fix reported remaining advisories; continuing to test the compatible updates it applied."
+            echo "npm audit fix left advisories that need reviewed upgrades; continuing with compatible updates."
           fi
-      - name: Validate Docker Compose and worker entrypoint
+      - name: Validate Docker Compose and worker entrypoints
         run: |
           cp .env.example .env
           docker compose config --quiet
           node --check src/workers/index.js
           node --check src/workers/email.worker.js
           node --check src/workers/orderCompletion.worker.js
+          node --check src/workers/checkoutStock.worker.js
+          node --check src/services/checkoutStock.service.js
       - name: Run automated tests
         run: npm test
-      - name: Check remaining critical vulnerabilities
-        run: npm audit --audit-level=critical
+      - name: Print complete remaining dependency audit
+        if: always()
+        run: |
+          npm audit --json > npm-audit.json || true
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const audit = JSON.parse(fs.readFileSync('npm-audit.json', 'utf8'));
+          console.log('Dependency audit totals:', audit.metadata?.vulnerabilities || {});
+          for (const [name, item] of Object.entries(audit.vulnerabilities || {})) {
+            console.log(JSON.stringify({
+              name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: item.via
+            }));
+          }
+          NODE
+      - name: Enforce no high or critical dependency vulnerabilities
+        run: npm audit --audit-level=high
       - name: Commit verified dependency updates
         run: |
           if git diff --quiet -- package.json package-lock.json; then
