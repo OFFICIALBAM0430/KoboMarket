@@ -15,9 +15,12 @@ const createError = (message, statusCode = 400) => {
 };
 
 const findExistingPayout = async (idempotencyKey, query = db) => {
-    return query('payout_requests')
-        .where({ idempotency_key: idempotencyKey })
+    const payout = await query('payout_requests as p')
+        .leftJoin('transactions as t', 't.id', 'p.transaction_id')
+        .select('p.*', 't.metadata as transaction_metadata')
+        .where('p.idempotency_key', idempotencyKey)
         .first();
+    return payout || null;
 };
 
 const createPayoutRecord = async ({
