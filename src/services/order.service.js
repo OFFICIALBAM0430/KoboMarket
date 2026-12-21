@@ -260,59 +260,29 @@ const checkout = async ({
                 .returning('*');
 
             
-            const [ledgerTransaction] = await trx('transactions')
-                .insert({
-                    reference: `CHECKOUT-${reference}`,
-                    type: 'ORDER_ESCROW_FUNDING',
-                    status: 'pending',
-                    idempotency_key: ledgerIdempotencyKey,
-                    metadata: JSON.stringify({
-                        orderReference: reference,
-                        buyerId: userId,
-                        totalKobo
-                    })
-                })
-                .returning('*');
-
-            await trx('ledger_entries').insert([
-                {
-                    transaction_id: ledgerTransaction.id,
-                    account_id: buyerAccount.id,
-                    direction: 'debit',
-                    amount_kobo: String(totalKobo)
+            await postLedgerTransaction({
+                trx,
+                idempotencyKey: ledgerIdempotencyKey,
+                reference: `CHECKOUT-${reference}`,
+                type: 'ORDER_ESCROW_FUNDING',
+                metadata: {
+                    orderReference: reference,
+                    buyerId: userId,
+                    totalKobo: String(totalKobo)
                 },
-                {
-                    transaction_id: ledgerTransaction.id,
-                    account_id: escrowAccount.id,
-                    direction: 'credit',
-                    amount_kobo: String(totalKobo)
-                }
-            ]);
-
-            await trx('accounts')
-                .where({ id: buyerAccount.id })
-                .update({
-                    balance_kobo: trx.raw(
-                        'balance_kobo - ?',
-                        [String(totalKobo)]
-                    ),
-                    updated_at: trx.fn.now()
-                });
-
-            await trx('accounts')
-                .where({ id: escrowAccount.id })
-                .update({
-                    balance_kobo: trx.raw(
-                        'balance_kobo + ?',
-                        [String(totalKobo)]
-                    ),
-                    updated_at: trx.fn.now()
-                });
-
-            await trx('transactions')
-                .where({ id: ledgerTransaction.id })
-                .update({ status: 'posted' });
-
+                entries: [
+                    {
+                        accountId: buyerAccount.id,
+                        direction: 'debit',
+                        amountKobo: String(totalKobo)
+                    },
+                    {
+                        accountId: escrowAccount.id,
+                        direction: 'credit',
+                        amountKobo: String(totalKobo)
+                    }
+                ]
+            });
             
             for (const [storeId, items] of groupedItems.entries()) {
                 const subtotal = items.reduce(
