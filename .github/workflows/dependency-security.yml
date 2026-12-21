@@ -8,6 +8,8 @@ on:
       - "package-lock.json"
       - ".github/workflows/dependency-security.yml"
   workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: write
