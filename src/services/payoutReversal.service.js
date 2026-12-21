@@ -122,7 +122,7 @@ const reverseFailedPayout = async ({
         transaction
     };
     };
-    return existingTrx ? execute(existingTrx) : db.transaction(execute);
+    return execute(existingTrx || db);
 };
 
 module.exports = {
