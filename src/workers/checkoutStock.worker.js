@@ -27,11 +27,17 @@ queue.add(
     console.error('Unable to schedule checkout stock reconciliation:', error);
 });
 
+queue.on('error', error => {
+    console.error('Checkout stock reconciliation queue error:', error.message);
+});
+
 worker.on('failed', (job, error) => {
     console.error('Checkout stock reconciliation failed:', error.message);
 });
 worker.on('error', error => {
     console.error('Checkout stock worker error:', error);
 });
+
+worker.scheduleQueue = queue;
 
 module.exports = worker;
