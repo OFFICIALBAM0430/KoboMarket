@@ -1,6 +1,6 @@
-
 const crypto = require('crypto');
 
+const db = require('../config/postgres');
 const { getUserAccount } = require('./userAccount.service');
 const { getSystemAccount } = require('./systemAccount.service');
 const { postLedgerTransaction } = require('./ledger.service');
@@ -39,7 +39,6 @@ const requestPayout = async ({
     const normalizedKey = idempotencyKey.trim();
     const normalizedVendorId = String(vendorId);
 
-    // Generate the same reference for every retry.
     const reference = `PAY-${crypto
         .createHash('sha256')
         .update(`${normalizedVendorId}:${normalizedKey}`)
@@ -47,52 +46,55 @@ const requestPayout = async ({
         .slice(0, 32)}`;
 
     const vendorAccount = await getUserAccount(normalizedVendorId);
-
     const clearingAccount = await getSystemAccount(
         'PLATFORM_PAYOUT_CLEARING'
     );
 
-    const transaction = await postLedgerTransaction({
-        idempotencyKey: `payout:${normalizedKey}`,
-        reference,
-        type: 'PAYOUT_REQUEST',
-        metadata: {
-            ...metadata,
-            vendorId: normalizedVendorId,
-            amountKobo
-        },
-        entries: [
-            {
-                accountId: vendorAccount.id,
-                direction: 'debit',
+    return db.transaction(async (trx) => {
+        const transaction = await postLedgerTransaction({
+            trx,
+            idempotencyKey: `payout:${normalizedKey}`,
+            reference,
+            type: 'PAYOUT_REQUEST',
+            metadata: {
+                ...metadata,
+                vendorId: normalizedVendorId,
                 amountKobo
             },
-            {
-                accountId: clearingAccount.id,
-                direction: 'credit',
-                amountKobo
-            }
-        ]
+            entries: [
+                {
+                    accountId: vendorAccount.id,
+                    direction: 'debit',
+                    amountKobo
+                },
+                {
+                    accountId: clearingAccount.id,
+                    direction: 'credit',
+                    amountKobo
+                }
+            ]
+        });
+
+        if (!transaction.transaction) {
+            throw new Error('Payout ledger transaction was not returned');
+        }
+
+        const payout = await createPayoutRecord({
+            userId: normalizedVendorId,
+            transactionId: String(transaction.transaction.id),
+            amountKobo,
+            reference,
+            idempotencyKey: normalizedKey,
+            trx
+        });
+
+        return {
+            success: true,
+            message: 'Withdrawal request created successfully',
+            payout,
+            transaction
+        };
     });
-
-    if (!transaction.transaction) {
-        throw new Error('Payout ledger transaction was not returned');
-    }
-
-    const payout = await createPayoutRecord({
-        userId: normalizedVendorId,
-        transactionId: String(transaction.transaction.id),
-        amountKobo,
-        reference,
-        idempotencyKey: normalizedKey
-    });
-
-    return {
-        success: true,
-        message: 'Withdrawal request created successfully',
-        payout,
-        transaction
-    };
 };
 
 module.exports = {
