@@ -143,7 +143,7 @@ describe('Payout Reversal Service', () => {
         await reverseFailedPayout(validData);
 
         expect(getPayoutByReference).toHaveBeenCalledWith(
-            'PAYOUT-001'
+            'PAYOUT-001', expect.anything(), true
         );
     });
 
@@ -200,6 +200,7 @@ describe('Payout Reversal Service', () => {
         await reverseFailedPayout(validData);
 
         expect(postLedgerTransaction).toHaveBeenCalledWith({
+            trx: expect.anything(),
             idempotencyKey: 'reversal-key-12345',
             reference: 'REVERSAL-001',
             type: 'PAYOUT_REVERSAL',
