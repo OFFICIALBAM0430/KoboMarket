@@ -48,9 +48,18 @@ const checkout = async ({
         throw createError('Buyer authentication is required', 401);
     }
 
-    if (!idempotencyKey || !shippingAddress) {
-        throw createError('Checkout details are required');
+    if (
+        typeof idempotencyKey !== 'string' ||
+        idempotencyKey.trim().length < 10 ||
+        idempotencyKey.trim().length > 150 ||
+        !shippingAddress ||
+        typeof shippingAddress !== 'object' ||
+        Array.isArray(shippingAddress)
+    ) {
+        throw createError('Valid checkout details and idempotency key are required');
     }
+
+    idempotencyKey = idempotencyKey.trim();
 
     const userId = String(buyerId);
 
