@@ -455,7 +455,7 @@ docker compose ps
 docker compose logs -f worker
 ```
 
-The worker entry point is `src/workers/index.js`. It connects to MongoDB, PostgreSQL and Redis before starting the email, order-completion and checkout-stock reconciliation workers. The checkout-stock worker checks stale reservations every minute: it commits reservations when the matching PostgreSQL order exists and restores stock when no order was committed. The payout-reconciliation worker checks processing payouts older than 15 minutes every 10 minutes, verifies their status with Paystack, and routes terminal results through the same idempotent webhook handler; webhooks remain the primary completion path. For a non-Docker deployment, run the API with `npm start` and run the worker process separately with:
+The worker entry point is `src/workers/index.js`. It connects to MongoDB, PostgreSQL and Redis before starting the email, order-completion, checkout-stock and payout-reconciliation workers. The checkout-stock worker checks stale reservations every minute: it commits reservations when the matching PostgreSQL order exists and restores stock when no order was committed. The payout-reconciliation worker checks processing payouts older than 15 minutes every 10 minutes, verifies their status with Paystack, and routes terminal results through the same idempotent webhook handler; webhooks remain the primary completion path. For a non-Docker deployment, run the API with `npm start` and run the worker process separately with:
 
 ```bash
 node src/workers/index.js
