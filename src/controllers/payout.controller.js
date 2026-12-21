@@ -1,4 +1,5 @@
 
+const db = require('../config/postgres');
 const User = require('../models/user.model');
 const VendorStore = require('../models/vendorStore.model');
 
@@ -180,27 +181,30 @@ const submitPayout = async (req, res) => {
 
         if (payoutRecord && definiteFailure) {
             try {
-                await updatePayoutStatus({
-                    payoutId: payoutRecord.id,
-                    status: 'failed',
-                    failureReason: error.message
-                });
+                await db.transaction(async (trx) => {
+                    await updatePayoutStatus({
+                        trx,
+                        payoutId: payoutRecord.id,
+                        status: 'failed',
+                        failureReason: error.message
+                    });
 
-                const reversal = await reverseFailedPayout({
-                    vendorId: String(req.user._id),
-                    amountKobo: Number(payoutRecord.amount_kobo),
-                    idempotencyKey: `payout-reversal:${payoutRecord.reference}`,
-                    reference: `REV-${payoutRecord.reference}`,
-                    originalPayoutReference: payoutRecord.reference,
-                    reason: 'PAYOUT_FAILED'
-                });
+                    const reversal = await reverseFailedPayout({
+                        trx,
+                        vendorId: String(req.user._id),
+                        amountKobo: Number(payoutRecord.amount_kobo),
+                        idempotencyKey: `payout-reversal:${payoutRecord.reference}`,
+                        reference: `REV-${payoutRecord.reference}`,
+                        originalPayoutReference: payoutRecord.reference,
+                        reason: 'PAYOUT_FAILED'
+                    });
 
-                await updatePayoutStatus({
-                    payoutId: payoutRecord.id,
-                    status: 'reversed',
-                    reversalTransactionId: String(
-                        reversal.transaction.transaction.id
-                    )
+                    await updatePayoutStatus({
+                        trx,
+                        payoutId: payoutRecord.id,
+                        status: 'reversed',
+                        reversalTransactionId: String(reversal.transaction.transaction.id)
+                    });
                 });
             } catch (reversalError) {
                 console.error('Payout reversal error:', reversalError);
