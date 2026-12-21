@@ -35,7 +35,7 @@ const transferToEscrow = async ({ userId, amountKobo, idempotencyKey, reference,
         metadata: { ...metadata, userId: String(userId), escrowAccount: 'PLATFORM_ESCROW' },
         entries: [
             { accountId: buyerAccount.id, direction: 'debit', amountKobo: Number(amount) },
-            { accountId: escrowAccount.id, direction: 'credit', amountKobo: amount.toString() }
+            { accountId: escrowAccount.id, direction: 'credit', amountKobo: Number(amount) }
         ]
     });
 
