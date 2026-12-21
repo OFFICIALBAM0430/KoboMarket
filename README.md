@@ -431,7 +431,7 @@ Use Paystack test credentials for development and demonstration. Production depl
 
 10. Background Jobs
 
-Redis and BullMQ support asynchronous processing.
+Redis and BullMQ support asynchronous processing. The API and background workers run as separate processes so queued jobs are actually consumed without blocking HTTP requests.
 
 The background-processing architecture includes:
 
@@ -439,6 +439,20 @@ The background-processing architecture includes:
 - Email worker processing.
 - Delayed order-completion jobs.
 - Automatic processing of eligible delivered orders after the configured 72-hour period.
+
+Docker Compose starts the API and a dedicated worker service:
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f worker
+```
+
+The worker entry point is `src/workers/index.js`. It starts both the email worker and the order-completion worker. For a non-Docker deployment, run the API with `npm start` and run the worker process separately with:
+
+```bash
+node src/workers/index.js
+```
 
 Background workers are organized separately from the main application request handlers.
 
