@@ -43,7 +43,9 @@ jobs:
           node --check src/workers/email.worker.js
           node --check src/workers/orderCompletion.worker.js
           node --check src/workers/checkoutStock.worker.js
+          node --check src/workers/payoutReconciliation.worker.js
           node --check src/services/checkoutStock.service.js
+          node --check src/services/payoutReconciliation.service.js
       - name: Run automated tests
         timeout-minutes: 8
         run: npm test
