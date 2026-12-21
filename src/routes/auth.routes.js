@@ -13,6 +13,7 @@ const {
 
 const { validate } = require('../middleware/validate.middleware');
 const { loginLimiter } = require('../middleware/loginLimiter.middleware');
+const { authActionLimiter } = require('../middleware/authActionLimiter.middleware');
 const { protect } = require('../middleware/auth.middleware');
 
 const {
@@ -73,7 +74,7 @@ const {
  *       409:
  *         description: Account already exists
  */
-router.post('/register', validate(registerSchema), registerUser);
+router.post('/register', authActionLimiter, validate(registerSchema), registerUser);
 
 /**
  * @swagger
@@ -103,7 +104,7 @@ router.post('/register', validate(registerSchema), registerUser);
  *       400:
  *         description: Invalid or expired verification code
  */
-router.post('/verify-email', validate(verifyEmailSchema), verifyEmail);
+router.post('/verify-email', authActionLimiter, validate(verifyEmailSchema), verifyEmail);
 
 /**
  * @swagger
@@ -224,7 +225,7 @@ router.post('/logout-all', protect, logoutAllDevices);
  *       200:
  *         description: Password reset instructions processed
  */
-router.post('/forgot-password', validate(forgotPasswordSchema), forgotPassword);
+router.post('/forgot-password', authActionLimiter, validate(forgotPasswordSchema), forgotPassword);
 
 /**
  * @swagger
@@ -258,6 +259,6 @@ router.post('/forgot-password', validate(forgotPasswordSchema), forgotPassword);
  *       400:
  *         description: Invalid or expired reset token
  */
-router.post('/reset-password', validate(resetPasswordSchema), resetPassword);
+router.post('/reset-password', authActionLimiter, validate(resetPasswordSchema), resetPassword);
 
 module.exports = router;
