@@ -5,6 +5,7 @@ const RefreshToken = require('../models/refreshToken.model');
 const VendorStore = require('../models/vendorStore.model');
 const Product = require('../models/product.model');
 const AdminActivity = require('../models/adminActivity.model');
+const Category = require('../models/category.model');
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -239,6 +240,104 @@ const listPayouts = async (query = {}) => {
 };
 
 
+
+const categorySlug = (value) => String(value).trim().toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+
+const listCategories = async () => {
+    const [categories, counts] = await Promise.all([
+        Category.find().sort({ name: 1 }).lean(),
+        Product.aggregate([{ $group: { _id: '$category', productCount: { $sum: 1 } } }])
+    ]);
+    const countMap = new Map(counts.map(item => [String(item._id), item.productCount]));
+    const managedSlugs = new Set(categories.map(item => item.slug));
+    const managed = categories.map(item => ({
+        ...item, managed: true, productCount: countMap.get(item.slug) || 0
+    }));
+    const legacy = counts.filter(item => !managedSlugs.has(String(item._id))).map(item => ({
+        _id: null,
+        name: String(item._id),
+        slug: String(item._id),
+        description: '',
+        managed: false,
+        productCount: item.productCount
+    }));
+    return { data: [...managed, ...legacy].sort((a, b) => a.name.localeCompare(b.name)) };
+};
+
+const createCategory = async ({ name, description = '', adminId, request = {} }) => {
+    if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 60) {
+        throw createError('Category name must be between 2 and 60 characters');
+    }
+    if (typeof description !== 'string' || description.length > 250) {
+        throw createError('Category description must not exceed 250 characters');
+    }
+    const slug = categorySlug(name);
+    if (!slug) throw createError('Category name must contain letters or numbers');
+    if (await Category.exists({ slug })) throw createError('A category with this name already exists', 409);
+    const category = await Category.create({ name: name.trim(), slug, description: description.trim() });
+    await AdminActivity.create({
+        actor: adminId, action: 'category.created', targetType: 'category',
+        targetId: String(category._id), details: { name: category.name, slug },
+        ipAddress: request.ip || null, userAgent: request.userAgent || null
+    });
+    return category;
+};
+
+const updateCategory = async ({ categoryId, name, description, adminId, request = {} }) => {
+    if (!mongoose.Types.ObjectId.isValid(categoryId)) throw createError('Invalid category ID');
+    const category = await Category.findById(categoryId);
+    if (!category) throw createError('Category not found', 404);
+    const previous = { name: category.name, slug: category.slug };
+    if (name !== undefined) {
+        if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 60) {
+            throw createError('Category name must be between 2 and 60 characters');
+        }
+        const nextSlug = categorySlug(name);
+        if (!nextSlug) throw createError('Category name must contain letters or numbers');
+        if (nextSlug !== category.slug) {
+            if (await Category.exists({ slug: nextSlug, _id: { $ne: category._id } }) ||
+                await Product.exists({ category: nextSlug })) {
+                throw createError('Another category or product group already uses this name', 409);
+            }
+            await Product.updateMany({ category: category.slug }, { $set: { category: nextSlug } });
+            category.slug = nextSlug;
+        }
+        category.name = name.trim();
+    }
+    if (description !== undefined) {
+        if (typeof description !== 'string' || description.length > 250) {
+            throw createError('Category description must not exceed 250 characters');
+        }
+        category.description = description.trim();
+    }
+    await category.save();
+    await AdminActivity.create({
+        actor: adminId, action: 'category.updated', targetType: 'category',
+        targetId: String(category._id),
+        details: { previous, name: category.name, slug: category.slug },
+        ipAddress: request.ip || null, userAgent: request.userAgent || null
+    });
+    return category;
+};
+
+const deleteCategory = async ({ categoryId, adminId, request = {} }) => {
+    if (!mongoose.Types.ObjectId.isValid(categoryId)) throw createError('Invalid category ID');
+    const category = await Category.findById(categoryId);
+    if (!category) throw createError('Category not found', 404);
+    const productCount = await Product.countDocuments({ category: category.slug });
+    if (productCount > 0) {
+        throw createError('This category still contains products. Move or archive those products before deleting it.', 409);
+    }
+    await Category.deleteOne({ _id: category._id });
+    await AdminActivity.create({
+        actor: adminId, action: 'category.deleted', targetType: 'category',
+        targetId: String(category._id), details: { name: category.name, slug: category.slug },
+        ipAddress: request.ip || null, userAgent: request.userAgent || null
+    });
+    return { id: category._id, name: category.name };
+};
+
 const listActivity = async (query = {}) => {
     const page = parsePage(query.page, 1, 100000);
     const limit = parsePage(query.limit, 30, 100);
@@ -259,4 +358,4 @@ const listActivity = async (query = {}) => {
     return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
 
-module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts, listActivity };
+module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts, listActivity, listCategories, createCategory, updateCategory, deleteCategory };
