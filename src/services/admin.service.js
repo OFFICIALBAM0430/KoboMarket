@@ -96,6 +96,7 @@ const updateUserStatus = async ({ userId, adminId, status, reason, request = {} 
     const target = await User.findById(userId).select('_id roles accountStatus');
     if (!target) throw createError('User not found', 404);
     if (target.roles.includes('admin')) throw createError('Administrator accounts cannot be suspended from this screen', 403);
+    const previousStatus = target.accountStatus;
     target.accountStatus = status;
     await target.save();
     if (status !== 'active') {
@@ -107,7 +108,7 @@ const updateUserStatus = async ({ userId, adminId, status, reason, request = {} 
         action: `user.${status}`,
         targetType: 'user',
         targetId: String(target._id),
-        details: { reason: reason.trim(), previousStatus: target.accountStatus === status ? undefined : 'changed' },
+        details: { reason: reason.trim(), previousStatus, newStatus: status },
         ipAddress: request.ip || null,
         userAgent: request.userAgent || null
     });
