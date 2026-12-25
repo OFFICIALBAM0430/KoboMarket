@@ -11,6 +11,7 @@ jest.mock('../models/user.model', () => ({
   updateOne: jest.fn()
 }));
 jest.mock('../models/refreshToken.model', () => ({ updateMany: jest.fn() }));
+jest.mock('../models/adminActivity.model', () => ({ create: jest.fn(), find: jest.fn(), countDocuments: jest.fn() }));
 jest.mock('../models/vendorStore.model', () => ({
   countDocuments: jest.fn(),
   find: jest.fn()
@@ -24,6 +25,7 @@ jest.mock('../models/product.model', () => ({
 const User = require('../models/user.model');
 const RefreshToken = require('../models/refreshToken.model');
 const Product = require('../models/product.model');
+const AdminActivity = require('../models/adminActivity.model');
 const adminService = require('../services/admin.service');
 
 describe('admin.service', () => {
@@ -65,6 +67,7 @@ describe('admin.service', () => {
     User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue(target) });
     RefreshToken.updateMany.mockResolvedValue({ modifiedCount: 2 });
     User.updateOne.mockResolvedValue({ modifiedCount: 1 });
+    AdminActivity.create.mockResolvedValue({ _id: 'activity-1' });
 
     const result = await adminService.updateUserStatus({
       userId: target._id,
@@ -84,6 +87,10 @@ describe('admin.service', () => {
       { $inc: { tokenVersion: 1 } }
     );
     expect(result.accountStatus).toBe('suspended');
+    expect(AdminActivity.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'user.suspended', targetType: 'user', targetId: target._id,
+      details: { reason: 'Policy violation', previousStatus: 'active', newStatus: 'suspended' }
+    }));
   });
 
   test('prevents activating a product when its vendor store is not active', async () => {
