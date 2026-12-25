@@ -29,7 +29,8 @@ const getPendingStores = async (req, res) => {
 const approveStore = async (req, res) => {
     try {
         const store = await adminVendorService.approveVendorStore(
-            req.params.storeId
+            req.params.storeId, req.user._id,
+            { ip: req.ip, userAgent: req.get('user-agent') }
         );
 
         return res.status(200).json({
@@ -46,7 +47,8 @@ const rejectStore = async (req, res) => {
     try {
         const store = await adminVendorService.rejectVendorStore(
             req.params.storeId,
-            req.body.reason
+            req.body.reason, req.user._id,
+            { ip: req.ip, userAgent: req.get('user-agent') }
         );
 
         return res.status(200).json({
@@ -63,7 +65,8 @@ const suspendStore = async (req, res) => {
     try {
         const store = await adminVendorService.suspendVendorStore(
             req.params.storeId,
-            req.body.reason
+            req.body.reason, req.user._id,
+            { ip: req.ip, userAgent: req.get('user-agent') }
         );
 
         return res.status(200).json({
