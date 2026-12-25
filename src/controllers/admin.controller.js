@@ -42,6 +42,40 @@ const listOrders = async (req, res) => {
     try { return res.json({ success: true, ...(await adminService.listOrders(req.query)) }); }
     catch (error) { console.error('Admin orders error:', error); return handle(res, error); }
 };
+
+const listCategories = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listCategories()) }); }
+    catch (error) { console.error('Admin categories error:', error); return handle(res, error); }
+};
+const createCategory = async (req, res) => {
+    try {
+        const data = await adminService.createCategory({
+            name: req.body.name, description: req.body.description,
+            adminId: req.user._id, request: { ip: req.ip, userAgent: req.get('user-agent') }
+        });
+        return res.status(201).json({ success: true, message: 'Category created', data });
+    } catch (error) { return handle(res, error); }
+};
+const updateCategory = async (req, res) => {
+    try {
+        const data = await adminService.updateCategory({
+            categoryId: req.params.categoryId, name: req.body.name,
+            description: req.body.description, adminId: req.user._id,
+            request: { ip: req.ip, userAgent: req.get('user-agent') }
+        });
+        return res.json({ success: true, message: 'Category updated', data });
+    } catch (error) { return handle(res, error); }
+};
+const deleteCategory = async (req, res) => {
+    try {
+        const data = await adminService.deleteCategory({
+            categoryId: req.params.categoryId, adminId: req.user._id,
+            request: { ip: req.ip, userAgent: req.get('user-agent') }
+        });
+        return res.json({ success: true, message: 'Category deleted', data });
+    } catch (error) { return handle(res, error); }
+};
+
 const listActivity = async (req, res) => {
     try { return res.json({ success: true, ...(await adminService.listActivity(req.query)) }); }
     catch (error) { console.error('Admin activity error:', error); return handle(res, error); }
@@ -51,4 +85,4 @@ const listPayouts = async (req, res) => {
     catch (error) { console.error('Admin payouts error:', error); return handle(res, error); }
 };
 
-module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts, listActivity };
+module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts, listActivity, listCategories, createCategory, updateCategory, deleteCategory };
