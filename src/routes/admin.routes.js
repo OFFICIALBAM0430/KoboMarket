@@ -14,5 +14,6 @@ router.patch('/products/:productId/moderation', controller.moderateProduct);
 router.get('/vendors', controller.listVendors);
 router.get('/orders', controller.listOrders);
 router.get('/payouts', controller.listPayouts);
+router.get('/activity', controller.listActivity);
 
 module.exports = router;
