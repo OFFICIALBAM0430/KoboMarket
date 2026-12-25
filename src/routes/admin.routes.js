@@ -15,5 +15,9 @@ router.get('/vendors', controller.listVendors);
 router.get('/orders', controller.listOrders);
 router.get('/payouts', controller.listPayouts);
 router.get('/activity', controller.listActivity);
+router.get('/categories', controller.listCategories);
+router.post('/categories', controller.createCategory);
+router.patch('/categories/:categoryId', controller.updateCategory);
+router.delete('/categories/:categoryId', controller.deleteCategory);
 
 module.exports = router;
