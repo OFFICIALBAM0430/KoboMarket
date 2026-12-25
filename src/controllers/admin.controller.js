@@ -17,7 +17,8 @@ const updateUserStatus = async (req, res) => {
     try {
         const data = await adminService.updateUserStatus({
             userId: req.params.userId, adminId: req.user._id,
-            status: req.body.status, reason: req.body.reason
+            status: req.body.status, reason: req.body.reason,
+            request: { ip: req.ip, userAgent: req.get('user-agent') }
         });
         return res.json({ success: true, message: 'User account status updated', data });
     } catch (error) { return handle(res, error); }
@@ -28,7 +29,8 @@ const listProducts = async (req, res) => {
 };
 const moderateProduct = async (req, res) => {
     try {
-        const data = await adminService.moderateProduct({ productId: req.params.productId, status: req.body.status });
+        const data = await adminService.moderateProduct({ productId: req.params.productId, status: req.body.status,
+            adminId: req.user._id, request: { ip: req.ip, userAgent: req.get('user-agent') } });
         return res.json({ success: true, message: 'Product moderation status updated', data });
     } catch (error) { return handle(res, error); }
 };
@@ -40,9 +42,13 @@ const listOrders = async (req, res) => {
     try { return res.json({ success: true, ...(await adminService.listOrders(req.query)) }); }
     catch (error) { console.error('Admin orders error:', error); return handle(res, error); }
 };
+const listActivity = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listActivity(req.query)) }); }
+    catch (error) { console.error('Admin activity error:', error); return handle(res, error); }
+};
 const listPayouts = async (req, res) => {
     try { return res.json({ success: true, ...(await adminService.listPayouts(req.query)) }); }
     catch (error) { console.error('Admin payouts error:', error); return handle(res, error); }
 };
 
-module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts };
+module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts, listActivity };
