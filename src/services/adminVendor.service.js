@@ -1,5 +1,6 @@
 
 const VendorStore = require('../models/vendorStore.model');
+const AdminActivity = require('../models/adminActivity.model');
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -13,7 +14,7 @@ const getPendingStores = async () => {
         .sort({ createdAt: 1 });
 };
 
-const approveVendorStore = async (storeId) => {
+const approveVendorStore = async (storeId, adminId, request = {}) => {
     const store = await VendorStore.findOneAndUpdate(
         { _id: storeId, status: 'pending' },
         {
@@ -27,10 +28,11 @@ const approveVendorStore = async (storeId) => {
         throw createError('Pending vendor store not found', 404);
     }
 
+    await AdminActivity.create({ actor: adminId, action: 'vendor.approved', targetType: 'vendor', targetId: String(store._id), details: { storeName: store.storeName }, ipAddress: request.ip || null, userAgent: request.userAgent || null });
     return store;
 };
 
-const rejectVendorStore = async (storeId, reason) => {
+const rejectVendorStore = async (storeId, reason, adminId, request = {}) => {
     const store = await VendorStore.findOneAndUpdate(
         { _id: storeId, status: 'pending' },
         {
@@ -44,10 +46,11 @@ const rejectVendorStore = async (storeId, reason) => {
         throw createError('Pending vendor store not found', 404);
     }
 
+    await AdminActivity.create({ actor: adminId, action: 'vendor.rejected', targetType: 'vendor', targetId: String(store._id), details: { storeName: store.storeName, reason }, ipAddress: request.ip || null, userAgent: request.userAgent || null });
     return store;
 };
 
-const suspendVendorStore = async (storeId, reason) => {
+const suspendVendorStore = async (storeId, reason, adminId, request = {}) => {
     const store = await VendorStore.findOneAndUpdate(
         { _id: storeId, status: 'active' },
         {
@@ -61,6 +64,7 @@ const suspendVendorStore = async (storeId, reason) => {
         throw createError('Active vendor store not found', 404);
     }
 
+    await AdminActivity.create({ actor: adminId, action: 'vendor.suspended', targetType: 'vendor', targetId: String(store._id), details: { storeName: store.storeName, reason }, ipAddress: request.ip || null, userAgent: request.userAgent || null });
     return store;
 };
 
