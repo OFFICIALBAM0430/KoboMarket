@@ -4,6 +4,7 @@ const User = require('../models/user.model');
 const RefreshToken = require('../models/refreshToken.model');
 const VendorStore = require('../models/vendorStore.model');
 const Product = require('../models/product.model');
+const AdminActivity = require('../models/adminActivity.model');
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -85,7 +86,7 @@ const listUsers = async (query = {}) => {
     return { data: users, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
 
-const updateUserStatus = async ({ userId, adminId, status, reason }) => {
+const updateUserStatus = async ({ userId, adminId, status, reason, request = {} }) => {
     if (!mongoose.Types.ObjectId.isValid(userId)) throw createError('Invalid user ID');
     if (!['active', 'suspended', 'deactivated'].includes(status)) throw createError('Invalid account status');
     if (String(userId) === String(adminId)) throw createError('Administrators cannot change their own account status', 409);
@@ -101,6 +102,15 @@ const updateUserStatus = async ({ userId, adminId, status, reason }) => {
         await RefreshToken.updateMany({ userId: target._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
         await User.updateOne({ _id: target._id }, { $inc: { tokenVersion: 1 } });
     }
+    await AdminActivity.create({
+        actor: adminId,
+        action: `user.${status}`,
+        targetType: 'user',
+        targetId: String(target._id),
+        details: { reason: reason.trim(), previousStatus: target.accountStatus === status ? undefined : 'changed' },
+        ipAddress: request.ip || null,
+        userAgent: request.userAgent || null
+    });
     return { id: target._id, accountStatus: target.accountStatus, reason: reason.trim() };
 };
 
@@ -122,7 +132,7 @@ const listProducts = async (query = {}) => {
     return { data: products, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
 
-const moderateProduct = async ({ productId, status }) => {
+const moderateProduct = async ({ productId, status, adminId, request = {} }) => {
     if (!mongoose.Types.ObjectId.isValid(productId)) throw createError('Invalid product ID');
     if (!['draft', 'active', 'archived'].includes(status)) throw createError('Invalid product status');
     const product = await Product.findById(productId).populate('store', 'status');
@@ -130,8 +140,18 @@ const moderateProduct = async ({ productId, status }) => {
     if (status === 'active' && (!product.store || product.store.status !== 'active')) {
         throw createError('A product can only be activated when its vendor store is active', 409);
     }
+    const previousStatus = product.status;
     product.status = status;
     await product.save();
+    await AdminActivity.create({
+        actor: adminId,
+        action: `product.${status}`,
+        targetType: 'product',
+        targetId: String(product._id),
+        details: { previousStatus, name: product.name },
+        ipAddress: request.ip || null,
+        userAgent: request.userAgent || null
+    });
     return product;
 };
 
@@ -217,4 +237,25 @@ const listPayouts = async (query = {}) => {
     };
 };
 
-module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts };
+
+const listActivity = async (query = {}) => {
+    const page = parsePage(query.page, 1, 100000);
+    const limit = parsePage(query.limit, 30, 100);
+    const filter = {};
+    if (query.action) filter.action = String(query.action).trim().slice(0, 100);
+    if (query.targetType && ['user', 'product', 'vendor', 'category', 'dispute'].includes(query.targetType)) {
+        filter.targetType = query.targetType;
+    }
+    const [data, total] = await Promise.all([
+        AdminActivity.find(filter)
+            .populate('actor', 'firstName lastName email')
+            .sort({ createdAt: -1 })
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .lean(),
+        AdminActivity.countDocuments(filter)
+    ]);
+    return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+};
+
+module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts, listActivity };
