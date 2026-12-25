@@ -1,0 +1,48 @@
+const adminService = require('../services/admin.service');
+
+const handle = (res, error) => res.status(error.statusCode || 500).json({
+    success: false,
+    message: error.message || 'Administrator request failed'
+});
+
+const getOverview = async (req, res) => {
+    try { return res.json({ success: true, data: await adminService.getOverview() }); }
+    catch (error) { console.error('Admin overview error:', error); return handle(res, error); }
+};
+const listUsers = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listUsers(req.query)) }); }
+    catch (error) { console.error('Admin users error:', error); return handle(res, error); }
+};
+const updateUserStatus = async (req, res) => {
+    try {
+        const data = await adminService.updateUserStatus({
+            userId: req.params.userId, adminId: req.user._id,
+            status: req.body.status, reason: req.body.reason
+        });
+        return res.json({ success: true, message: 'User account status updated', data });
+    } catch (error) { return handle(res, error); }
+};
+const listProducts = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listProducts(req.query)) }); }
+    catch (error) { console.error('Admin products error:', error); return handle(res, error); }
+};
+const moderateProduct = async (req, res) => {
+    try {
+        const data = await adminService.moderateProduct({ productId: req.params.productId, status: req.body.status });
+        return res.json({ success: true, message: 'Product moderation status updated', data });
+    } catch (error) { return handle(res, error); }
+};
+const listVendors = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listVendors(req.query)) }); }
+    catch (error) { console.error('Admin vendors error:', error); return handle(res, error); }
+};
+const listOrders = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listOrders(req.query)) }); }
+    catch (error) { console.error('Admin orders error:', error); return handle(res, error); }
+};
+const listPayouts = async (req, res) => {
+    try { return res.json({ success: true, ...(await adminService.listPayouts(req.query)) }); }
+    catch (error) { console.error('Admin payouts error:', error); return handle(res, error); }
+};
+
+module.exports = { getOverview, listUsers, updateUserStatus, listProducts, moderateProduct, listVendors, listOrders, listPayouts };
