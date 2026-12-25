@@ -3,6 +3,59 @@ jest.mock('../config/postgres', () => {
   db.raw = jest.fn();
   db.fn = { now: jest.fn() };
   return db;
+
+  test('creates a normalized category and records the administrator action', async () => {
+    const category = { _id: 'category-1', name: 'Home & Living', slug: 'home-living', description: 'Home goods' };
+    Category.exists.mockResolvedValue(false);
+    Category.create.mockResolvedValue(category);
+    AdminActivity.create.mockResolvedValue({ _id: 'activity-2' });
+
+    const result = await adminService.createCategory({
+      name: 'Home & Living', description: 'Home goods', adminId: '507f1f77bcf86cd799439011'
+    });
+
+    expect(Category.create).toHaveBeenCalledWith({
+      name: 'Home & Living', slug: 'home-living', description: 'Home goods'
+    });
+    expect(AdminActivity.create).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'category.created', targetType: 'category', targetId: 'category-1'
+    }));
+    expect(result).toBe(category);
+  });
+
+  test('renaming a category also updates products using its previous slug', async () => {
+    const category = {
+      _id: '507f1f77bcf86cd799439014', name: 'Home', slug: 'home', description: '',
+      save: jest.fn().mockResolvedValue(true)
+    };
+    Category.findById.mockResolvedValue(category);
+    Category.exists.mockResolvedValue(false);
+    Product.exists.mockResolvedValue(false);
+    Product.updateMany.mockResolvedValue({ modifiedCount: 3 });
+    AdminActivity.create.mockResolvedValue({ _id: 'activity-3' });
+
+    await adminService.updateCategory({
+      categoryId: category._id, name: 'Home Decor', adminId: '507f1f77bcf86cd799439011'
+    });
+
+    expect(Product.updateMany).toHaveBeenCalledWith(
+      { category: 'home' }, { $set: { category: 'home-decor' } }
+    );
+    expect(category.slug).toBe('home-decor');
+    expect(category.save).toHaveBeenCalled();
+  });
+
+  test('prevents deleting a category that still contains products', async () => {
+    const category = { _id: '507f1f77bcf86cd799439015', name: 'Electronics', slug: 'electronics' };
+    Category.findById.mockResolvedValue(category);
+    Product.countDocuments.mockResolvedValue(2);
+
+    await expect(adminService.deleteCategory({
+      categoryId: category._id, adminId: '507f1f77bcf86cd799439011'
+    })).rejects.toMatchObject({ statusCode: 409 });
+    expect(Category.deleteOne).not.toHaveBeenCalled();
+  });
+
 });
 jest.mock('../models/user.model', () => ({
   countDocuments: jest.fn(),
@@ -12,6 +65,7 @@ jest.mock('../models/user.model', () => ({
 }));
 jest.mock('../models/refreshToken.model', () => ({ updateMany: jest.fn() }));
 jest.mock('../models/adminActivity.model', () => ({ create: jest.fn(), find: jest.fn(), countDocuments: jest.fn() }));
+jest.mock('../models/category.model', () => ({ exists: jest.fn(), create: jest.fn(), find: jest.fn(), findById: jest.fn(), deleteOne: jest.fn() }));
 jest.mock('../models/vendorStore.model', () => ({
   countDocuments: jest.fn(),
   find: jest.fn()
@@ -19,13 +73,17 @@ jest.mock('../models/vendorStore.model', () => ({
 jest.mock('../models/product.model', () => ({
   countDocuments: jest.fn(),
   find: jest.fn(),
-  findById: jest.fn()
+  findById: jest.fn(),
+  aggregate: jest.fn(),
+  exists: jest.fn(),
+  updateMany: jest.fn()
 }));
 
 const User = require('../models/user.model');
 const RefreshToken = require('../models/refreshToken.model');
 const Product = require('../models/product.model');
 const AdminActivity = require('../models/adminActivity.model');
+const Category = require('../models/category.model');
 const adminService = require('../services/admin.service');
 
 describe('admin.service', () => {
