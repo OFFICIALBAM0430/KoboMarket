@@ -1,0 +1,125 @@
+jest.mock('../config/postgres', () => {
+  const db = jest.fn();
+  db.raw = jest.fn();
+  db.fn = { now: jest.fn() };
+  return db;
+});
+jest.mock('../models/user.model', () => ({
+  countDocuments: jest.fn(),
+  find: jest.fn(),
+  findById: jest.fn(),
+  updateOne: jest.fn()
+}));
+jest.mock('../models/refreshToken.model', () => ({ updateMany: jest.fn() }));
+jest.mock('../models/vendorStore.model', () => ({
+  countDocuments: jest.fn(),
+  find: jest.fn()
+}));
+jest.mock('../models/product.model', () => ({
+  countDocuments: jest.fn(),
+  find: jest.fn(),
+  findById: jest.fn()
+}));
+
+const User = require('../models/user.model');
+const RefreshToken = require('../models/refreshToken.model');
+const Product = require('../models/product.model');
+const adminService = require('../services/admin.service');
+
+describe('admin.service', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('rejects an attempt by an administrator to suspend their own account', async () => {
+    await expect(adminService.updateUserStatus({
+      userId: '507f1f77bcf86cd799439011',
+      adminId: '507f1f77bcf86cd799439011',
+      status: 'suspended',
+      reason: 'Security review'
+    })).rejects.toMatchObject({ statusCode: 409 });
+    expect(User.findById).not.toHaveBeenCalled();
+  });
+
+  test('does not allow another administrator account to be suspended', async () => {
+    User.findById.mockReturnValue({
+      select: jest.fn().mockResolvedValue({
+        _id: '507f1f77bcf86cd799439012',
+        roles: ['admin'],
+        accountStatus: 'active'
+      })
+    });
+    await expect(adminService.updateUserStatus({
+      userId: '507f1f77bcf86cd799439012',
+      adminId: '507f1f77bcf86cd799439011',
+      status: 'suspended',
+      reason: 'Security review'
+    })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  test('suspending a user revokes refresh tokens and increments token version', async () => {
+    const target = {
+      _id: '507f1f77bcf86cd799439012',
+      roles: ['buyer'],
+      accountStatus: 'active',
+      save: jest.fn().mockResolvedValue(true)
+    };
+    User.findById.mockReturnValue({ select: jest.fn().mockResolvedValue(target) });
+    RefreshToken.updateMany.mockResolvedValue({ modifiedCount: 2 });
+    User.updateOne.mockResolvedValue({ modifiedCount: 1 });
+
+    const result = await adminService.updateUserStatus({
+      userId: target._id,
+      adminId: '507f1f77bcf86cd799439011',
+      status: 'suspended',
+      reason: 'Policy violation'
+    });
+
+    expect(target.accountStatus).toBe('suspended');
+    expect(target.save).toHaveBeenCalled();
+    expect(RefreshToken.updateMany).toHaveBeenCalledWith(
+      { userId: target._id, revokedAt: null },
+      { $set: { revokedAt: expect.any(Date) } }
+    );
+    expect(User.updateOne).toHaveBeenCalledWith(
+      { _id: target._id },
+      { $inc: { tokenVersion: 1 } }
+    );
+    expect(result.accountStatus).toBe('suspended');
+  });
+
+  test('prevents activating a product when its vendor store is not active', async () => {
+    const product = {
+      _id: '507f1f77bcf86cd799439013',
+      store: { status: 'pending' },
+      save: jest.fn()
+    };
+    Product.findById.mockReturnValue({
+      populate: jest.fn().mockResolvedValue(product)
+    });
+
+    await expect(adminService.moderateProduct({
+      productId: product._id,
+      status: 'active'
+    })).rejects.toMatchObject({ statusCode: 409 });
+    expect(product.save).not.toHaveBeenCalled();
+  });
+
+  test('updates moderation status when the vendor store is active', async () => {
+    const product = {
+      _id: '507f1f77bcf86cd799439013',
+      store: { status: 'active' },
+      status: 'draft',
+      save: jest.fn().mockResolvedValue(true)
+    };
+    Product.findById.mockReturnValue({
+      populate: jest.fn().mockResolvedValue(product)
+    });
+
+    const result = await adminService.moderateProduct({
+      productId: product._id,
+      status: 'active'
+    });
+
+    expect(result.status).toBe('active');
+    expect(product.save).toHaveBeenCalled();
+  });
+});
